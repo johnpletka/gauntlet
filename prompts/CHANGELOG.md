@@ -80,3 +80,11 @@ apply, so the file reads oldest-first.
   and review pipelines set `fix_contract_agent: escalation`.
 - **operator.md** (#163): document the escalation brief on a cycle escalation
   park and the per-item response form.
+
+- **operator.md** (#170 groundwork, FR-3.2): correct §7 on resuming a parked
+  `gauntlet review` run. `gauntlet resume <slug>` does route to review runs (the
+  playbook said it could not). A resume restores intent/base/rounds from the
+  state dir, so the original `--intent`/`--base` need not be repeated, and it
+  must run from the checkout the review ran in. Found operating a PR review from
+  a dedicated worktree, where the old text sent the operator to a resume command
+  that depended on a scratch intent file.

@@ -520,15 +520,18 @@ Everything above is the heavyweight `gauntlet run` state machine; a review run i
 operated differently, and the difference matters before you reach for a familiar
 verb.
 
-- **The generic slug verbs do not see it.** `gauntlet status` / `logs` /
-  `resume` / `abort <slug>` resolve heavyweight run instances under the run root.
-  A review run's state lives *out-of-repo* under
+- **Most generic slug verbs do not see it — `resume` does.** `gauntlet status` /
+  `logs` / `abort <slug>` resolve heavyweight run instances under the run root. A
+  review run's state lives *out-of-repo* under
   `${XDG_STATE_HOME:-~/.local/state}/gauntlet/reviews/<repo-id>/<slug>/` (`<slug>`
-  is the sanitized branch name, or `pr-<N>`), so those verbs will not find it. You
-  operate a review run only by re-invoking `gauntlet review` against the **same
-  target** — the same branch, or the same `--pr <N>` — which re-resolves the same
-  state dir. Its evidence lives in that state dir and is printed at run end, not
-  through `gauntlet logs`.
+  is the sanitized branch name, or `pr-<N>`; it is the state dir's last path
+  segment, and a parked run's summary prints it in its resume command), so those
+  verbs will not find it. `gauntlet resume <slug>` is the exception: it locates a
+  resumable review run by that slug (or the raw branch name) and routes to the
+  review resume path. Equivalently, re-invoke `gauntlet review` against the
+  **same target** — the same branch, or the same `--pr <N>` — which re-resolves
+  the same state dir. Its evidence lives in that state dir and is printed at run
+  end, not through `gauntlet logs`.
 - **Its routine outcome is a summary, not a gate.** With zero gates a review run
   either **completes** — printing its `REVIEW.x` fix commits and a residual-risk /
   declined-findings summary — or **parks** on an unresolved legitimate *blocking*
@@ -541,13 +544,20 @@ verb.
   `--response` once the window replenishes, and the cycle resumes its preserved
   sub-agent session at the first incomplete sub-step. Do not inject a
   `--response` for a usage pause; there is no decision to record.
-- **Resume a parked review by re-running it with the decision.** `gauntlet review
-  <same-target> --response "<decision>"` re-drives the parked cycle with your note
-  injected as authoritative reviewer/triager guidance (the same FR-10.4 mechanism
-  as `resume --response` on a heavyweight run). Re-invoking the same target
-  **without** `--response` also resumes an existing non-terminal run rather than
-  starting a fresh one — it never clobbers a parked run. `--response` with no
-  resumable run refuses ("nothing to resume") rather than silently starting one.
+- **Resume a parked review with the decision.** `gauntlet resume <slug>
+  --response "<decision>"` (or `gauntlet review <same-target> --response
+  "<decision>"`) re-drives the parked cycle with your note injected as
+  authoritative reviewer/triager guidance (the same FR-10.4 mechanism as
+  `resume --response` on a heavyweight run). The run's intent, base, and rounds
+  are restored from its state dir, so do **not** repeat the original `--intent` /
+  `--issue` / `-m` / `--base` / `--rounds` — a scratch intent file the first
+  invocation read need not still exist. **Run it from the checkout the review ran
+  in** (e.g. the worktree holding the PR branch): the resume re-adopts the target
+  branch in the *current* checkout, and fails closed if that branch is checked
+  out in another worktree. Re-invoking the same target **without** `--response`
+  also resumes an existing non-terminal run rather than starting a fresh one — it
+  never clobbers a parked run. `--response` with no resumable run refuses
+  ("nothing to resume") rather than silently starting one.
 - **The §6 guardrails hold.** A review run mints no branch and never
   pushes; accepted fixes land as `REVIEW.x` commits in place on the branch under
   review (or the PR's head branch), and pushing them is your job as operator

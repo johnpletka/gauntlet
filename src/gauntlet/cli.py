@@ -745,7 +745,7 @@ def _render_review_outcome(outcome, M) -> None:
         typer.echo(f"  PR intent from linked ticket {outcome.pr_chosen_ref}")
     if outcome.pr_ignored_refs:
         typer.echo(
-            "  warning: PR body links multiple tickets; using "
+            "  warning: PR title/body links multiple tickets; using "
             f"{outcome.pr_chosen_ref}. Ignored secondary refs: "
             f"{', '.join(outcome.pr_ignored_refs)} (override with --issue)."
         )
@@ -778,9 +778,15 @@ def _render_review_outcome(outcome, M) -> None:
             )
 
     if outcome.parked:
+        # The review's slug is its state dir's name (`<root>/<repo-id>/<slug>`);
+        # `gauntlet resume <slug>` routes to the review resume path
+        # (`_locate_review_run`). Name it — a slug-less hint is not a runnable
+        # command. The resume re-adopts the target branch in the *current*
+        # checkout, so it must run from the checkout the review ran in.
         typer.echo(
             "  PARKED on an unresolved blocking finding (fail closed, FR-3.2); "
-            'resume with `gauntlet resume --response "<decision>"`.'
+            f'resume from this checkout with `gauntlet resume {outcome.state_dir.name} '
+            '--response "<decision>"`.'
         )
         if outcome.cycle_notes:
             typer.echo(f"  reason: {outcome.cycle_notes}")

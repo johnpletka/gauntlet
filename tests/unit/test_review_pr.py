@@ -170,10 +170,10 @@ def _issue(key: str = "ENG-1234") -> Issue:
 
 
 def _md(number: str = "7", *, body: str, head="feature", base="main",
-        fork=False, owner=None) -> reviewpr.PrMetadata:
+        fork=False, owner=None, title="Fix widget crash") -> reviewpr.PrMetadata:
     return reviewpr.PrMetadata(
         number=number, head_ref=head, base_ref=base, is_cross_repository=fork,
-        title="Fix widget crash", body=body, url=f"https://github.com/acme/w/pull/{number}",
+        title=title, body=body, url=f"https://github.com/acme/w/pull/{number}",
         head_owner=owner,
     )
 
@@ -296,6 +296,55 @@ def test_pr_multi_ref_records_ignored_secondary(fixture_repo, tmp_path):
     res = lc.resolve(ReviewInputs(pr="7"))
     assert res.pr_chosen_ref == "ENG-1234"          # first in textual order
     assert res.pr_ignored_refs == ["ENG-5678"]      # listed as ignored secondary
+
+
+class ScanningTracker(FakeTracker):
+    """A FakeTracker whose `extract_refs` actually scans the text it is given,
+    using the real Linear provider's extraction (textual order, de-duplicated by
+    key), so a test can assert *which* PR text the lifecycle scans."""
+
+    def __init__(self, **kw) -> None:
+        super().__init__(**kw)
+        self.scanned: list[str] = []
+
+    def extract_refs(self, text: str) -> list[IssueRef]:
+        from gauntlet.trackers.linear import LinearIssueTracker
+
+        self.scanned.append(text)
+        return LinearIssueTracker(api_key=None).extract_refs(text)
+
+
+def test_pr_ref_in_title_only_auto_derives_intent(fixture_repo, tmp_path):
+    # Teams often carry the ticket key only in the PR title ("PEA-2789: …"). A
+    # title-only ref must resolve the intent rather than fail closed as
+    # "links no ticket".
+    _write_policy(fixture_repo, RATIFIED_POLICY)
+    head = _pr_head_branch(fixture_repo, "feature", files={"fix.py": "print('x')\n"})
+    git(fixture_repo, "branch", "-q", "-D", "feature")
+    md = _md(title="ENG-1234: Fix widget crash", body="Handles the empty-name case.")
+    client = FakePrClient(fixture_repo, md, head, local_branch="feature")
+    tracker = ScanningTracker(issue=_issue())
+    lc = _lifecycle(fixture_repo, tmp_path, client, tracker=tracker)
+    res = lc.resolve(ReviewInputs(pr="7"))
+    assert res.pr_chosen_ref == "ENG-1234"
+    assert res.pr_ignored_refs == []
+    assert res.intent_record.provenance == "tracker"
+    assert "ENG-1234: Fix widget crash" in tracker.scanned[0]
+
+
+def test_pr_title_ref_wins_and_body_repeat_is_not_secondary(fixture_repo, tmp_path):
+    # Title is scanned before the body: its ref is chosen, the same key repeated
+    # in the body is de-duplicated (not an "ignored secondary ref"), and a
+    # different body ref is recorded as ignored secondary.
+    _write_policy(fixture_repo, RATIFIED_POLICY)
+    head = _pr_head_branch(fixture_repo, "feature", files={"fix.py": "print('x')\n"})
+    git(fixture_repo, "branch", "-q", "-D", "feature")
+    md = _md(title="ENG-1234: Fix widget crash", body="Fixes ENG-1234. Related: ENG-5678.")
+    client = FakePrClient(fixture_repo, md, head, local_branch="feature")
+    lc = _lifecycle(fixture_repo, tmp_path, client, tracker=ScanningTracker(issue=_issue()))
+    res = lc.resolve(ReviewInputs(pr="7"))
+    assert res.pr_chosen_ref == "ENG-1234"
+    assert res.pr_ignored_refs == ["ENG-5678"]
 
 
 def test_pr_no_ref_and_no_explicit_intent_fails_closed(fixture_repo, tmp_path):

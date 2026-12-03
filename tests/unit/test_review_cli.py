@@ -172,3 +172,35 @@ def test_resume_routes_a_parked_review_to_review_resume(
     assert calls["state_dir"] == state_dir
     assert calls["response"] == "ok, ship it"
     assert "review done" in result.output
+
+
+def test_parked_review_outcome_prints_a_runnable_resume_command(tmp_path):
+    # A parked review's summary must name the run's slug in its resume hint: a
+    # bare `gauntlet resume --response` is not a runnable command (the slug is a
+    # required argument), which sent an operator off to reconstruct a resume
+    # invocation by hand. The slug is the state dir's last segment — the same
+    # value `gauntlet resume <slug>` resolves back to that state dir.
+    import pytest
+    import typer
+
+    from gauntlet.cli import _render_review_outcome
+    from gauntlet.engine import manifest as M
+    from gauntlet.engine import review as review_mod
+
+    state_dir = tmp_path / "reviews" / "0123456789ab" / "pr-45"
+    outcome = review_mod.ReviewOutcome(
+        status=M.RUN_PARKED, parked=True, commits=[],
+        summary=review_mod.ReviewSummary(residual_risk=[], declined=[]),
+        state_dir=state_dir, cycle_notes="escalation",
+    )
+    echoed: list[str] = []
+    mp = pytest.MonkeyPatch()
+    mp.setattr(typer, "echo", lambda msg="", **_kw: echoed.append(str(msg)))
+    try:
+        with pytest.raises(typer.Exit):
+            _render_review_outcome(outcome, M)
+    finally:
+        mp.undo()
+    out = "\n".join(echoed)
+    assert 'gauntlet resume pr-45 --response "<decision>"' in out
+    assert "from this checkout" in out
