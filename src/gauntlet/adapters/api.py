@@ -11,6 +11,10 @@ it as a first net (#169); the local
 parse/validate stays the authority, and a provider that rejects the parameter
 is retried once without it. A near-miss reply (one stray bracket) is repaired
 locally before spending a re-ask, and the repair is recorded in the events.
+
+OpenAI reasoning models newer than the installed LiteLLM's reasoning-model
+route (the gpt-6 family on the pinned release) get their request parameters
+translated here — see :meth:`ApiAdapter._needs_reasoning_param_shim`.
 """
 
 from __future__ import annotations
@@ -69,9 +73,12 @@ class ApiAdapter:
         self.timeout_s = timeout_s
         self.temperature = temperature
         self.max_tokens = max_tokens
-        # Reasoning-model latency knob (gpt-5 family): "minimal" turns a
-        # multi-second deliberation into a fast classification (notes #26).
+        # Reasoning-model latency/depth knob. Which values a model accepts is
+        # model-specific (`minimal` is gpt-5-only; the gpt-6 family takes
+        # `low` and up, its small models also `none`); doctor probes the
+        # configured pair live (FR-6.4).
         self.reasoning_effort = reasoning_effort
+        self._reasoning_shim: bool | None = None  # resolved on first call
         # Provider JSON mode for schema-bound calls (#169): None = auto (on when
         # LiteLLM reports `response_format` support for this model), True/False
         # force it. Flipped off for this adapter instance if the provider
@@ -214,6 +221,40 @@ class ApiAdapter:
             })
         return self._complete(messages)
 
+    def _needs_reasoning_param_shim(self) -> bool:
+        """Is this an OpenAI reasoning model LiteLLM sends as a plain chat model?
+
+        LiteLLM translates request parameters for the reasoning models it knows
+        by name (``max_tokens`` → ``max_completion_tokens``, ``reasoning_effort``
+        passed through). A newer family it prices but does not yet route that
+        way — gpt-6 on the pinned release — gets neither: OpenAI rejects
+        ``max_tokens`` with a 400 and LiteLLM itself rejects
+        ``reasoning_effort``, so every bounded call (the judge classifier,
+        doctor's probe) fails closed. The signature of that gap is exact: an
+        OpenAI model LiteLLM reports as reasoning-capable whose supported
+        parameters omit ``reasoning_effort``. A LiteLLM that learns the family
+        stops matching, and the request goes out untranslated again.
+
+        Any lookup failure means "no shim" — the request is left exactly as the
+        caller built it, the same default as :meth:`_wants_json_mode`.
+        """
+        if self._reasoning_shim is None:
+            try:
+                import litellm
+
+                provider = litellm.get_llm_provider(self.model)[1]
+                supported = litellm.get_supported_openai_params(
+                    model=self.model, custom_llm_provider=provider
+                ) or []
+                self._reasoning_shim = (
+                    provider == "openai"
+                    and bool(litellm.supports_reasoning(model=self.model))
+                    and "reasoning_effort" not in supported
+                )
+            except Exception:
+                self._reasoning_shim = False
+        return self._reasoning_shim
+
     def _complete(
         self,
         messages: list[dict[str, str]],
@@ -227,12 +268,17 @@ class ApiAdapter:
             "messages": messages,
             "timeout": self.timeout_s,
         }
+        shim = self._needs_reasoning_param_shim()
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature
         if self.max_tokens is not None:
-            kwargs["max_tokens"] = self.max_tokens
+            kwargs["max_completion_tokens" if shim else "max_tokens"] = self.max_tokens
         if self.reasoning_effort is not None:
             kwargs["reasoning_effort"] = self.reasoning_effort
+            if shim:
+                # LiteLLM's own escape hatch for a parameter its model table
+                # does not list yet: forwarded to the provider unchanged.
+                kwargs["allowed_openai_params"] = ["reasoning_effort"]
         if response_format is not None:
             kwargs["response_format"] = response_format
         return litellm.completion(**kwargs)

@@ -275,3 +275,61 @@ def test_exhaustion_error_names_the_parse_position(fake_litellm):
     # the re-ask told the model where its JSON broke
     reask = fake_litellm.calls[1]["messages"][-1]["content"]
     assert "Expecting ':' delimiter" in reask
+
+
+# --- reasoning-model parameter shim (gpt-6 on a LiteLLM that predates it) -----
+def _as_unrouted_reasoning_model(fake, *, provider="openai", reasoning=True,
+                                 supported=("temperature", "max_tokens")):
+    fake.get_llm_provider = _provider(provider)
+    fake.get_supported_openai_params = lambda model=None, **_: list(supported)
+    fake.supports_reasoning = lambda model=None, **_: reasoning
+
+
+def test_unrouted_openai_reasoning_model_gets_translated_params(fake_litellm):
+    """OpenAI 400s `max_tokens` on gpt-6 and the pinned LiteLLM rejects
+    `reasoning_effort` for it, so a bounded call (the judge) failed closed on
+    every request. The adapter sends the parameters the provider accepts."""
+    _as_unrouted_reasoning_model(fake_litellm)
+    fake_litellm.responses = [make_response("ok")]
+    ApiAdapter(model="gpt-6-luna", max_tokens=512, reasoning_effort="low").run("hi")
+    call = fake_litellm.calls[0]
+    assert call["max_completion_tokens"] == 512
+    assert "max_tokens" not in call
+    assert call["reasoning_effort"] == "low"
+    assert call["allowed_openai_params"] == ["reasoning_effort"]
+
+
+def test_shim_adds_nothing_when_no_bound_or_effort_is_set(fake_litellm):
+    _as_unrouted_reasoning_model(fake_litellm)
+    fake_litellm.responses = [make_response("ok")]
+    ApiAdapter(model="gpt-6-luna").run("hi")
+    assert set(fake_litellm.calls[0]) == {"model", "messages", "timeout"}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        # LiteLLM already routes the model as a reasoning model (gpt-5 family,
+        # or gpt-6 on a release that learned it): leave the request alone.
+        {"supported": ("max_tokens", "reasoning_effort")},
+        {"reasoning": False},        # not a reasoning model
+        {"provider": "anthropic"},   # another provider's parameter surface
+    ],
+)
+def test_routed_or_foreign_models_are_sent_unchanged(fake_litellm, kwargs):
+    _as_unrouted_reasoning_model(fake_litellm, **kwargs)
+    fake_litellm.responses = [make_response("ok")]
+    ApiAdapter(model="m", max_tokens=64, reasoning_effort="low").run("hi")
+    call = fake_litellm.calls[0]
+    assert call["max_tokens"] == 64
+    assert "max_completion_tokens" not in call
+    assert "allowed_openai_params" not in call
+
+
+def test_shim_lookup_failure_leaves_the_request_unchanged(fake_litellm):
+    """The bare fake has no model-table lookups at all — the same shape as a
+    LiteLLM too old to price the model. No shim, no crash."""
+    fake_litellm.responses = [make_response("ok")]
+    ApiAdapter(model="m", max_tokens=64, reasoning_effort="low").run("hi")
+    call = fake_litellm.calls[0]
+    assert call["max_tokens"] == 64 and "allowed_openai_params" not in call
