@@ -1,6 +1,6 @@
 # Author the implementation plan
 
-You are the `builder` agent (CLAUDE.md §4). The approved PRD is provided below.
+You are the `builder` agent. The approved PRD is provided below.
 Write a **phased implementation plan** that an adversarial reviewer will then
 critique and a human will ratify. The plan is the contract the phase loop
 executes against, so it must be concrete and assumption-validating.

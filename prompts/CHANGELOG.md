@@ -80,3 +80,19 @@ apply, so the file reads oldest-first.
   and review pipelines set `fix_contract_agent: escalation`.
 - **operator.md** (#163): document the escalation brief on a cycle escalation
   park and the per-item response form.
+
+- **review-code.md / review-document.md / review-code-intent.md /
+  cycle-review.md / cycle-fix.md / cycle-rereview.md / implement-phase.md /
+  plan-author.md / commit-message.md** (model-defaults audit, 2026-12-10): make
+  the pipeline prompts self-contained in an adopter's repository. They cited
+  sections of Gauntlet's own `CLAUDE.md` (§2, §4, §5, §7) that `gauntlet init`
+  does not create and that a codex reviewer, which reads `AGENTS.md`, never
+  sees; the guiding principles are now named inline, with the repository's own
+  agent instructions as an additional source. `cycle-review.md`, the engine's
+  fallback review prompt, named `PRD-gauntlet.md` and `runs/gauntlet/plan.md`
+  as the review references for every repository; it now says "the approved
+  PRD" and "the approved plan", as `review-code.md` does. Pointers to
+  Gauntlet's own `BOOTSTRAP-NOTES` and issue tracker are dropped from the
+  prompt text. Wording only: no rule, schema field, or output contract changed.
+  `lenses/spec-coverage.md` keeps its `BOOTSTRAP-NOTES` pointer — lenses change
+  only through the ratified retro-proposal flow.
