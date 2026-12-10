@@ -109,9 +109,10 @@ agents:
     # capable model for the hardest phases, at about twice the token price and
     # with longer turns (raise the implement step's `timeout_s` with it).
     model: opus
-    # Pinned so a CLI release cannot move it. `medium` is what `claude` runs
-    # Opus at when no effort is given; raise it for harder work.
-    effort: medium
+    # Set explicitly: with no effort given, `claude` now runs Opus at `medium`,
+    # one level below what this profile ran at before the alias moved. `xhigh`
+    # and `max` are available for the hardest phases, at more tokens and time.
+    effort: high
     permission_mode: acceptEdits
     allowed_tools: [Bash, Read, Write, Edit, Grep, Glob]
     # claude loads the repo's PreToolUse hook only under project setting
@@ -141,6 +142,8 @@ agents:
   verifier:
     adapter: claude-code
     model: opus
+    # The CLI's own default for Opus, pinned so a release cannot move it. The
+    # verifier runs tests under a step timeout; higher effort means longer turns.
     effort: medium
     permission_mode: acceptEdits
     allowed_tools: [Bash, Read, Grep, Glob, Edit, Write]
@@ -162,6 +165,8 @@ agents:
   escalation:
     adapter: api
     model: gpt-6.2-sol
+    # Contested and blocking findings are adjudicated here; it runs rarely.
+    effort: high
   judge_llm:
     adapter: api
     model: gpt-6-luna
