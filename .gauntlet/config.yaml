@@ -27,9 +27,13 @@ interrupted_step: park
 agents:
   builder:
     adapter: claude-code
-    # Short alias form — the only spelling claude 2.1.172 resolves (pinned;
-    # `claude-opus-latest` 404s, caught live at P5 start, notes #24).
+    # A claude model alias: `opus` follows the current Opus release, so this
+    # does not go stale (the long `claude-opus-latest` form 404'd at P5 start,
+    # notes #24).
     model: opus
+    # Pinned so a CLI release cannot move it; `medium` is what `claude` runs
+    # Opus at when no effort is given.
+    effort: medium
     permission_mode: acceptEdits
     allowed_tools: [Bash, Read, Write, Edit, Grep, Glob]
     # claude loads the repo's PreToolUse hook only under project setting sources
@@ -41,7 +45,9 @@ agents:
     step_timeout_s: 5400
   reviewer:
     adapter: codex
-    model: gpt-5.5
+    model: gpt-6.2-sol
+    # Set explicitly: with no effort given, codex runs this model at `low`.
+    effort: high
     sandbox: read-only        # pure review steps are read-only (FR-9.6)
   # Ensemble review panel member (pipeline-effectiveness Q2 / FR-1.1): a Gemini
   # profile on the `api` adapter — a third provider across the pipeline, zero
@@ -61,34 +67,37 @@ agents:
   verifier:
     adapter: claude-code
     model: opus
+    effort: medium
     permission_mode: acceptEdits
     allowed_tools: [Bash, Read, Grep, Glob, Edit, Write]
     base_flags: ["--setting-sources", "project"]
     # This repo's own suite is large; the verifier provisions the toolchain and
     # runs tests, so it needs well over the 600s adapter default (#69).
     step_timeout_s: 1800
-  # Cheap-tier models verified live on this machine (P1/P4 contract runs; only
-  # an OpenAI key is present and `claude-haiku-latest` does not resolve via
-  # LiteLLM — see pins.yaml). FR-3.1 tiering: mini for classification, full
-  # model for severity-aware triage escalation (P4, review F-009).
+  # Cheap-tier models verified live on this machine (pins.yaml `api_models`,
+  # re-measured 2026-12-10 when OpenAI retired the gpt-5 family). Only an OpenAI
+  # key is present here, so the tier stays on OpenAI. FR-3.1 tiering: the small
+  # model for classification, the full model for severity-aware triage
+  # escalation (P4, review F-009).
   triage:
     adapter: api
-    model: gpt-5-mini
+    model: gpt-6-luna
   escalation:
     adapter: api
-    model: gpt-5
+    model: gpt-6.2-sol
   judge_llm:
     adapter: api
-    model: gpt-5-mini
-    # The runtime and doctor both consume this canonical profile value.
-    effort: minimal
+    model: gpt-6-luna
+    # The runtime and doctor both consume this canonical profile value. `low`
+    # is the lowest tier every current OpenAI model accepts.
+    effort: low
   # Cheap profile for MECHANICAL emissions (FR-6.3): commit-message drafting and
   # resume-disposition emission run here instead of on the builder, keeping the
   # builder's constrained provider window for building. Effort *value* is Q2
   # (out of P7 scope); this is the profile *assignment* only.
   mechanic:
     adapter: api
-    model: gpt-5-mini
+    model: gpt-6-luna
 
 # Per-agent commit identities (FR-9.7) so git log distinguishes who authored what.
 identities:

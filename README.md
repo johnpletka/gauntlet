@@ -74,10 +74,13 @@ You need:
 | **[`uv`](https://docs.astral.sh/uv/)** | install + run | The only build/run tool you install by hand. |
 | **`claude` CLI** ([Claude Code](https://docs.claude.com/en/docs/claude-code)) | the **builder** agent | Must be installed and authenticated. |
 | **`codex` CLI** ([Codex CLI](https://github.com/openai/codex)) | the **reviewer** agent | Must be installed and authenticated. |
-| **`OPENAI_API_KEY`** | triage / judge / escalation tiers | Default config uses `gpt-5-mini` (triage, judge) and `gpt-5` (escalation) via LiteLLM. |
+| **`OPENAI_API_KEY`** | triage / judge / escalation tiers | Default config uses `gpt-6-luna` (triage, judge, mechanical drafting) and `gpt-6.2-sol` (escalation) via LiteLLM. |
 
-The default agent profiles are: builder = `claude` (model `opus`), reviewer =
-`codex` (model `gpt-5.5`), triage/judge = `gpt-5-mini`, escalation = `gpt-5`.
+The default agent profiles are: builder = `claude` (model `opus`, the alias
+for the current Opus), reviewer = `codex` (model `gpt-6.2-sol`), triage/judge =
+`gpt-6-luna`, escalation = `gpt-6.2-sol`. The OpenAI entries are versioned
+model ids that OpenAI retires on a schedule; `gauntlet doctor` probes every
+profile live, so a retired id fails preflight instead of the first step.
 You can repoint any tier to a different provider in config (see
 [Configuration](#configuration)). The default review panel runs the `reviewer`
 profile under both the correctness and spec-coverage lenses. The scaffolded
@@ -653,7 +656,7 @@ builder runs at higher effort:
 agents:
   builder:   { adapter: claude-code, model: opus,   effort: high }
   impl_fixer:{ adapter: claude-code, model: sonnet, effort: medium }
-  reviewer:  { adapter: codex,       model: gpt-5.5, effort: high }
+  reviewer:  { adapter: codex,       model: gpt-6.2-sol, effort: high }
 ```
 
 The `judge_llm` profile uses this same validated `effort` value. Its

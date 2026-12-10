@@ -9,7 +9,7 @@ from gauntlet.adapters.api import ApiAdapter
 pytestmark = pytest.mark.integration
 
 # Override with GAUNTLET_TEST_API_MODEL for environments keyed differently.
-MODEL = os.environ.get("GAUNTLET_TEST_API_MODEL", "gpt-5-mini")
+MODEL = os.environ.get("GAUNTLET_TEST_API_MODEL", "gpt-6-luna")
 
 
 @pytest.fixture(autouse=True)
