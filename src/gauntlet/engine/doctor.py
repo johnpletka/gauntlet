@@ -203,6 +203,14 @@ def _judge_classifier_round_trip(profile) -> ProbeResult:
     )
 
 
+# Output-token cap for the api profile probe. The cap counts the model's
+# reasoning tokens as well as its answer, and a model that runs out answers with
+# an error, not a truncated reply: at 16, gpt-6-luna at its default effort spent
+# 16-29 tokens on "ping" and failed about one probe in three as "rejected by the
+# provider". 256 leaves roughly ten times the largest measured need.
+API_PROBE_MAX_TOKENS = 256
+
+
 def _api_profile_round_trip(name: str, profile) -> ProbeResult:
     """A bounded live LiteLLM completion with the profile's model + mapped effort
     (FR-6.4, review F-002).
@@ -225,9 +233,10 @@ def _api_profile_round_trip(name: str, profile) -> ProbeResult:
             _kwarg, reasoning_effort, _warning = map_effort("api", effort)
         except ValueError as exc:  # unmappable effort (should be caught at load)
             return ProbeResult(WARN, f"could not construct probe for {name!r}: {exc}")
-    # Bounded: a short timeout + a tiny token cap keep the probe minimal and cheap.
+    # Bounded: a short timeout + a small token cap keep the probe cheap.
     adapter = ApiAdapter(
-        model=model, reasoning_effort=reasoning_effort, timeout_s=30.0, max_tokens=16,
+        model=model, reasoning_effort=reasoning_effort, timeout_s=30.0,
+        max_tokens=API_PROBE_MAX_TOKENS,
     )
     try:
         adapter.run("ping")

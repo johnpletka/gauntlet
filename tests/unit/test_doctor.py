@@ -948,6 +948,37 @@ def test_api_model_probe_sends_mapped_effort_and_passes(monkeypatch, tmp_path):
     assert captured["reasoning_effort"] == "low"  # the mapped effort was sent live
 
 
+def test_api_model_probe_leaves_room_for_reasoning_tokens(monkeypatch):
+    # The probe's cap counts reasoning tokens. At 16 a reasoning model exhausted
+    # it on "ping" and the provider's error was reported as a rejected model.
+    from types import SimpleNamespace
+
+    from gauntlet.adapters.api import ApiAdapter
+    from gauntlet.engine.config import AgentProfile
+    from gauntlet.engine.doctor import (
+        API_PROBE_MAX_TOKENS, OK, _real_profile_model_probe,
+    )
+
+    monkeypatch.setattr("gauntlet.adapters.api.model_provider_error", lambda _m: None)
+    captured: dict = {}
+
+    def fake_complete(self, messages, **_kw):
+        captured["max_tokens"] = self.max_tokens
+        captured["timeout_s"] = self.timeout_s
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="pong"))],
+            usage=None,
+        )
+
+    monkeypatch.setattr(ApiAdapter, "_complete", fake_complete)
+    result = _real_profile_model_probe(
+        "triage", AgentProfile(adapter="api", model="gpt-6-luna")
+    )
+    assert result.status == OK
+    assert captured["max_tokens"] == API_PROBE_MAX_TOKENS >= 128
+    assert captured["timeout_s"] == 30.0  # still bounded
+
+
 def test_api_model_probe_fails_when_effort_rejected(monkeypatch, tmp_path):
     # A resolvable model whose provider REJECTS the configured reasoning_effort at
     # call time is a FAIL row (not a silent OK on the offline lookup).
