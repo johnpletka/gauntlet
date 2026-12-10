@@ -109,36 +109,46 @@ class ConfigLoadError(ValueError):
     """
 
 # --- effort tiering (harness-efficiency FR-6.1) ------------------------------
-# The NORMATIVE canonical effort enum. A profile/step `effort:` is drawn from
-# this set; anything else is a config-load error (never a silent drop). The
-# per-adapter *surface* below maps each canonical value onto the flag the
-# adapter actually accepts — a static, pinned fact (the flags are live-verified
-# in `.gauntlet/pins.yaml`), independent of the not-yet-ratified default effort
-# *values* (Q2). P7 ships the plumbing; the shipped defaults are a later,
-# measurement-gated config change.
-CANONICAL_EFFORTS = ("minimal", "low", "medium", "high")
+# The canonical effort enum, lowest to highest. A profile/step `effort:` is
+# drawn from this set; anything else is a config-load error (never a silent
+# drop). The per-adapter *surface* below maps each canonical value onto the flag
+# the adapter actually accepts — a static, pinned fact (the flags are
+# live-verified in `.gauntlet/pins.yaml`), independent of the not-yet-ratified
+# default effort *values* (Q2).
+#
+# FR-6.1 named four values: {minimal, low, medium, high}. This is a superset of
+# it. `xhigh` and `max` are the tiers above `high` on both vendors' current
+# models, and `none` is OpenAI's replacement for `minimal`, which only the
+# retired gpt-5 family accepted — with the FR-6.1 set alone the bottom tier was
+# dead and the top two unreachable. Every FR-6.1 value keeps its meaning.
+CANONICAL_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 # adapter name -> {kwarg, accepted, remap}. ``kwarg`` is the adapter constructor
 # parameter the mapped value lands on; ``accepted`` are the canonical values the
 # adapter passes straight through; ``remap`` names a canonical value the adapter
 # cannot express directly and the substitute it maps to (with a load warning).
-# claude `--effort` accepts {low, medium, high} (pins.yaml), so canonical
-# ``minimal`` maps to ``low``; codex `-c model_reasoning_effort=` and the api
-# `reasoning_effort` param accept the full canonical set.
+# claude `--effort` accepts {low, medium, high, xhigh, max} (pins.yaml) and has
+# no tier below ``low``, so canonical ``none`` and ``minimal`` map to ``low``.
+# codex `-c model_reasoning_effort=` and the api `reasoning_effort` param take
+# the whole canonical set at this layer, but WHICH tiers a given model accepts is
+# decided by the provider at call time (gpt-6.2-sol rejects ``none`` and
+# ``minimal``; gpt-6-luna accepts ``none``). That per-model answer is not
+# knowable at config load: `gauntlet doctor` probes every profile's model with
+# its configured effort live (FR-6.4), and that probe is the gate for it.
 _EFFORT_SURFACE: dict[str, dict[str, Any]] = {
     "claude-code": {
         "kwarg": "effort",
-        "accepted": frozenset({"low", "medium", "high"}),
-        "remap": {"minimal": "low"},
+        "accepted": frozenset({"low", "medium", "high", "xhigh", "max"}),
+        "remap": {"none": "low", "minimal": "low"},
     },
     "codex": {
         "kwarg": "reasoning_effort",
-        "accepted": frozenset({"minimal", "low", "medium", "high"}),
+        "accepted": frozenset(CANONICAL_EFFORTS),
         "remap": {},
     },
     "api": {
         "kwarg": "reasoning_effort",
-        "accepted": frozenset({"minimal", "low", "medium", "high"}),
+        "accepted": frozenset(CANONICAL_EFFORTS),
         "remap": {},
     },
 }
@@ -151,8 +161,8 @@ def map_effort(adapter: str, canonical: str) -> tuple[str, str, str | None]:
     ``canonical`` is not a canonical value, the adapter has no known effort
     surface, or the adapter cannot express the value. The value is never silently
     dropped. Returns a non-``None`` ``warning`` when the canonical value had to be
-    remapped to an adapter substitute (claude ``minimal`` → ``low``); callers
-    surface it at load time.
+    remapped to an adapter substitute (claude ``none``/``minimal`` → ``low``);
+    callers surface it at load time.
     """
     if canonical not in CANONICAL_EFFORTS:
         raise ValueError(
@@ -262,7 +272,7 @@ class AgentProfile(BaseModel):
 
         The canonical enum is checked by the field validator; this cross-field
         check confirms the adapter accepts the value and warns on a remap (claude
-        ``minimal`` → ``low``) so the substitution is visible, not silent."""
+        ``none``/``minimal`` → ``low``) so the substitution is visible, not silent."""
         if self.effort is not None:
             _kwarg, _value, warning = map_effort(self.adapter, self.effort)
             if warning:

@@ -643,13 +643,18 @@ model naming applies to `api` adapter profiles.
 
 **Per-agent reasoning effort.** Any profile (and any pipeline step, which wins
 over its profile) accepts an optional `effort` drawn from the **canonical enum
-`minimal` / `low` / `medium` / `high`**. The engine maps the canonical value to
-each adapter's real surface: `claude-code` → `--effort` (which accepts
-`low`/`medium`/`high`; canonical `minimal` remaps to `low` with a load-time
-warning), `codex` → `-c model_reasoning_effort=…`, `api` → the
-`reasoning_effort` param. A value an adapter/model cannot accept is a
-**config-load error**, never a silent drop. Optional and no-op when absent. A
-natural use is a cheaper fixer role for review-fix rounds while the initial
+`none` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`**. The engine
+maps the canonical value to each adapter's real surface: `claude-code` →
+`--effort` (which accepts `low` through `max`; canonical `none` and `minimal`
+remap to `low` with a load-time warning), `codex` → `-c
+model_reasoning_effort=…`, `api` → the `reasoning_effort` param. A value outside
+the enum, or one an adapter cannot express, is a **config-load error**, never a
+silent drop. Which tiers a particular model accepts is the provider's call —
+`minimal` exists only on the retired gpt-5 family, and `gpt-6.2-sol` rejects
+`none` — so `gauntlet doctor` probes each profile's model with its configured
+effort live and fails preflight on a mismatch. Optional when absent: the CLI or
+provider default then applies, and that default is not always `high` (codex runs
+`gpt-6.2-sol` at `low`). A natural use is a cheaper fixer role for review-fix rounds while the initial
 builder runs at higher effort:
 
 ```yaml
@@ -659,9 +664,9 @@ agents:
   reviewer:  { adapter: codex,       model: gpt-6.2-sol, effort: high }
 ```
 
-The `judge_llm` profile uses this same validated `effort` value. Its
-backward-compatible default is `minimal`; models that reject that tier can set
-`effort: low` (or another supported canonical tier). `gauntlet doctor` executes
+The `judge_llm` profile uses this same validated `effort` value. When the
+profile sets none the classifier runs at `low`, the lowest tier every current
+model accepts. `gauntlet doctor` executes
 one live probe through the judge's actual classifier schema, timeout, and effort
 path, so an incompatible model/effort pair fails preflight instead of denying
 every agent tool call at runtime.
