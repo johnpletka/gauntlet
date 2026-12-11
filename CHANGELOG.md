@@ -60,10 +60,11 @@ All notable changes to Gauntlet are recorded here. The format follows
 
 ### Pins
 
-- **`codex` re-pinned to 0.174.0** after its contract and sandbox suites passed.
-  **`claude` is not re-pinned**: the installed CLI is 2.1.336 but the pin stays
-  at 2.1.190, because the contract suite could not be run on it. Doctor keeps
-  warning until it is.
+- **`claude` re-pinned to 2.1.336 and `codex` to 0.174.0.** The full
+  integration tier, including the three live-pipeline tests, passes on both
+  with the new default profiles (70 passed, 6 skipped). The `opus` alias now
+  resolves to `claude-opus-5-5`. Not re-tested: whether `codex exec` fires
+  PreToolUse hooks on 0.174.0 (no contract test covers it).
 
 ## [1.5.0] - 2026-11-25
 

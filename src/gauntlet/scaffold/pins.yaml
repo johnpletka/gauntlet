@@ -20,20 +20,21 @@
 # observations below are carried forward from 2.1.177 (no flag-surface change
 # observed); re-record if a flag's behavior shifts.
 #
-# 2026-12-10: PARTIAL re-verification, prompted by OpenAI retiring the gpt-5
-# family and codex rejecting gpt-5.5. Re-run and re-pinned: `codex` (0.139.0 ->
-# 0.174.0; test_codex_contract + test_codex_sandbox green) and `api_models`
-# (test_api_contract + test_triage_accuracy green, plus the measurements
-# recorded below). NOT re-run: `claude`. The installed CLI is 2.1.336, but its
-# login had expired, so no claude contract test could run; the claude section is
-# left exactly as verified on 2.1.190 and `gauntlet doctor` keeps warning about
-# the version mismatch until the contract suite is run on the installed CLI.
-# `verified_date` is the last date the WHOLE suite verified this file, so it is
-# unchanged.
-verified_date: "2026-06-24"
+# 2026-12-10: full re-verification, prompted by OpenAI retiring the gpt-5
+# family and codex rejecting gpt-5.5. All three sections re-pinned: `claude`
+# 2.1.190 -> 2.1.336, `codex` 0.139.0 -> 0.174.0, and `api_models` (the gpt-6
+# measurements recorded below). The full integration tier (`uv run pytest -m
+# integration`, including the three live_pipeline e2e tests) ran green on these
+# versions with the new default profiles: 70 passed, 6 skipped (2 Linear
+# contract — no LINEAR_API_KEY; 2 opt-in skill-trigger checks; 2 hooked
+# verifier-sandbox tests — "no active judge for a hooked verifier run"). The
+# claude flag observations below are carried forward from 2.1.190 (no
+# flag-surface change observed by the contract suite); the dated additions say
+# what was newly observed on 2.1.336.
+verified_date: "2026-12-10"
 clis:
   claude:
-    version: "2.1.190"
+    version: "2.1.336"
     verified_flags:
       - flag: "-p --output-format json (prompt via stdin)"
         verified: >-
@@ -57,6 +58,9 @@ clis:
           result (is_error=true, exit 1) — the builder profile must use the
           short alias. Caught live by the first engine-driven builder step;
           evidence preserved by the P4 failure-path transcripts (F-007).
+          2.1.336 (2026-12-10): the alias resolves to claude-opus-5-5
+          (modelUsage), which the CLI runs at effort `medium` when no
+          `--effort` is given — the builder profile sets it explicitly.
       - flag: '--tools ""'
         verified: "Empty string disables all built-in tools (tool-less smoke)."
       - flag: "--json-schema <inline-json>"
@@ -73,6 +77,9 @@ clis:
           Flag accepted by claude -p; model completes normally with the effort
           level applied. Present in `claude --help` (confirmed 2.1.190).
           Live-verified via test_claude_contract::test_effort_flag.
+          2.1.336 (2026-12-10): `--help` lists low, medium, high, xhigh, max;
+          `--model opus --effort high` round-tripped live (doctor's builder
+          probe and a direct call).
       - flag: "PreToolUse hook via .claude/settings.json (--setting-sources project)"
         verified: >-
           P2: fires in `claude -p` for Bash tool calls. Payload carries
@@ -193,9 +200,9 @@ clis:
         verified: >-
           2026-12-10: live completion + cost reporting through ApiAdapter
           (test_api_contract green). Triage accuracy harness, 37-finding
-          corpus, six runs: 94.6% verdict agreement (35/37) in five and 91.9%
+          corpus, seven runs: 94.6% verdict agreement (35/37) in six and 91.9%
           (34/37) in one, blocking 10/10 and zero unescalated blocking→reject
-          misses in all six, about $0.006-0.016 per run. The run recorded at
+          misses in all seven, about $0.006-0.016 per run. The run recorded at
           runs/gauntlet-bootstrap/manual/p4-triage-accuracy.md is the 91.9%
           one (test_triage_accuracy). Judge classifier path at effort `low`,
           12 verdicts over 4 cases (2 allow, 2 deny): 12/12 correct, median
