@@ -1,6 +1,6 @@
 # Implement one phase
 
-You are the `builder` agent inside a Gauntlet pipeline (CLAUDE.md §4). Implement
+You are the `builder` agent inside a Gauntlet pipeline. Implement
 **exactly the current phase** — identified by the `foreach item` below (its
 `id`, `title`, and `goal`) — against the approved PRD and plan provided as
 inputs. Scope is everything.

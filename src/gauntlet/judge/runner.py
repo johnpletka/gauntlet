@@ -25,11 +25,15 @@ DEFAULT_PORT = 8787
 JUDGE_LLM_TIMEOUT_S = 6.5  # single attempt < the 8 s hook timeout; first-call
 # warmup measured 4.9 s on gpt-5-mini (steady-state 2.3-3.1 s) — 5.0 s left no
 # headroom and a cold judge would fail-close the builder's first write (#26).
+# Re-measured 2026-12-10 on gpt-6-luna at `low`: median 1.9 s, max 2.6 s over
+# 12 verdicts (.gauntlet/pins.yaml).
 JUDGE_LLM_MAX_TOKENS = 512
-# Reasoning effort for the classifier rung: "minimal" measured 2.3-3.1 s/verdict
-# on gpt-5-mini AND was more rubric-faithful than "low" (which allowed an
-# out-of-repo write in the probe). Verified live 2026-06-12; notes #26.
-JUDGE_LLM_REASONING_EFFORT = "minimal"
+# Reasoning effort for the classifier rung when the profile sets none. It was
+# "minimal" while the rung ran on gpt-5-mini (notes #26); that tier exists only
+# on the retired gpt-5 family, and every later OpenAI model rejects it, which
+# fails the classifier closed on every call. "low" is the lowest tier every
+# current model accepts.
+JUDGE_LLM_REASONING_EFFORT = "low"
 
 
 def build_classifier(
@@ -38,8 +42,8 @@ def build_classifier(
     """Build the exact bounded classifier used by the live judge.
 
     ``judge_effort`` is the canonical ``judge_llm.effort`` profile value.  An
-    omitted value preserves the pre-issue-83 ``minimal`` default; setting it on
-    the profile lets operators select a model-compatible tier without a code
+    omitted value uses :data:`JUDGE_LLM_REASONING_EFFORT`; setting it on the
+    profile lets operators select a model-compatible tier without a code
     change.  Mapping/validation is shared with every other profile, so an
     unknown tier fails at config/command startup rather than being silently
     passed to LiteLLM.

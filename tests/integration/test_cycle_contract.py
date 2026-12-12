@@ -106,8 +106,8 @@ def test_real_codex_cycle_round(fixture_repo):
     config = RunConfig.model_validate({
         "agents": {
             "reviewer": {"adapter": "codex", "sandbox": "read-only"},
-            "triage": {"adapter": "api", "model": "gpt-5-mini"},
-            "esc": {"adapter": "api", "model": "gpt-5"},
+            "triage": {"adapter": "api", "model": "gpt-6-luna"},
+            "esc": {"adapter": "api", "model": "gpt-6.2-sol"},
             "builder": {"adapter": "claude-code"},
         },
         "identities": {

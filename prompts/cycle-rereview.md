@@ -14,7 +14,7 @@ the findings still open are listed below. Your job here is deliberately narrow.
 **Do NOT:**
 - Hunt for fresh `minor` or `major` issues. That review happened in round 1.
   Re-opening settled ground, or surfacing new nitpicks now, is bikeshedding and
-  prevents the loop from converging (BOOTSTRAP-NOTES #30). The human gate is
+  prevents the loop from converging. The human gate is
   where any residual non-blocking concerns are weighed — not another round.
 - Re-litigate findings that triage already declined with a recorded reason.
 - Re-state a **carried remainder** — a carried entry whose `carried_from`

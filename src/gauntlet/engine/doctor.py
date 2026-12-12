@@ -90,6 +90,34 @@ def _effort_detail(profile) -> str:
     return f", effort {effort}" if effort else ""
 
 
+# How ``ApiAdapter`` renders a provider that refused the *credential* (see
+# ``AgentFailedError`` in adapters/api.py: "api call failed: <ExceptionClass>: …").
+# Matched on the class name the adapter wrote, never on provider prose.
+_API_CREDENTIAL_FAILURE_RE = re.compile(
+    r"api call failed: (?:AuthenticationError|PermissionDeniedError)\b"
+)
+
+
+def _api_credential_failure(model: str, text: str) -> ProbeResult | None:
+    """A FAIL row for a provider that rejected the API key, else ``None``.
+
+    A rejected key is not a rejected model or effort: reporting it as one sends
+    the operator to change a model that was never evaluated. The provider's own
+    message is not echoed — it quotes a fragment of the key.
+    """
+    if not _API_CREDENTIAL_FAILURE_RE.search(text):
+        return None
+    key = _required_key(model)
+    named = f" ({key})" if key else ""
+    return ProbeResult(
+        FAIL,
+        f"the provider rejected the API key{named} used for model {model!r}; "
+        "the model and effort were not evaluated",
+        remedy=f"set a valid {key or 'provider API key'} in the environment the "
+        "run starts from, then rerun `gauntlet doctor`",
+    )
+
+
 def _real_profile_model_probe(name: str, profile) -> ProbeResult:
     """FR-6.4: verify a profile's model id resolves and its effort flag is accepted.
 
@@ -157,6 +185,9 @@ def _judge_classifier_round_trip(profile) -> ProbeResult:
             remedy="set judge_llm.effort to a canonical tier the model accepts",
         )
     if decision.source == "fail-closed":
+        credential = _api_credential_failure(model, decision.rationale)
+        if credential is not None:
+            return credential
         return ProbeResult(
             FAIL,
             f"judge classifier cannot evaluate with model {model!r}, effort "
@@ -170,6 +201,14 @@ def _judge_classifier_round_trip(profile) -> ProbeResult:
         f"classifier evaluated a live probe with model {model!r}, effort "
         f"{effort!r} (verdict: {decision.decision})",
     )
+
+
+# Output-token cap for the api profile probe. The cap counts the model's
+# reasoning tokens as well as its answer, and a model that runs out answers with
+# an error, not a truncated reply: at 16, gpt-6-luna at its default effort spent
+# 16-29 tokens on "ping" and failed about one probe in three as "rejected by the
+# provider". 256 leaves roughly ten times the largest measured need.
+API_PROBE_MAX_TOKENS = 256
 
 
 def _api_profile_round_trip(name: str, profile) -> ProbeResult:
@@ -194,9 +233,10 @@ def _api_profile_round_trip(name: str, profile) -> ProbeResult:
             _kwarg, reasoning_effort, _warning = map_effort("api", effort)
         except ValueError as exc:  # unmappable effort (should be caught at load)
             return ProbeResult(WARN, f"could not construct probe for {name!r}: {exc}")
-    # Bounded: a short timeout + a tiny token cap keep the probe minimal and cheap.
+    # Bounded: a short timeout + a small token cap keep the probe cheap.
     adapter = ApiAdapter(
-        model=model, reasoning_effort=reasoning_effort, timeout_s=30.0, max_tokens=16,
+        model=model, reasoning_effort=reasoning_effort, timeout_s=30.0,
+        max_tokens=API_PROBE_MAX_TOKENS,
     )
     try:
         adapter.run("ping")
@@ -207,6 +247,9 @@ def _api_profile_round_trip(name: str, profile) -> ProbeResult:
                 WARN, f"could not verify api profile {name!r} live "
                 f"(transient: {info.kind}); retry `gauntlet doctor`",
             )
+        credential = _api_credential_failure(model, str(exc))
+        if credential is not None:
+            return credential
         first = str(exc).splitlines()[0] if str(exc) else exc.__class__.__name__
         return ProbeResult(
             FAIL, f"model {model!r}{_effort_detail(profile)} rejected by the "
@@ -972,7 +1015,7 @@ def _check_judge_classifier(config, probes: DoctorProbes) -> CheckResult:
             "judge-classifier", WARN,
             "no `judge_llm` profile: LLM classifier disabled — commands the "
             "policy.yaml fast-path does not match will fail closed",
-            remedy="add a `judge_llm` agent profile (e.g. api / gpt-5-mini) to "
+            remedy="add a `judge_llm` agent profile (e.g. api / gpt-6-luna) to "
             "enable classification, or accept fail-closed-only operation",
         )
     # The engine's _with_judge() ALWAYS builds an ApiAdapter from judge_llm.model
@@ -996,8 +1039,8 @@ def _check_judge_classifier(config, probes: DoctorProbes) -> CheckResult:
         return CheckResult(
             "judge-classifier", WARN,
             f"judge_llm model {model!r} is not resolvable by LiteLLM: {err}",
-            remedy="use a valid LiteLLM model id (e.g. `gpt-5-mini` or "
-            "`anthropic/claude-haiku-4-5`); an unresolvable model fails every "
+            remedy="use a valid LiteLLM model id (e.g. `gpt-6-luna` or "
+            "`anthropic/claude-haiku-5-5`); an unresolvable model fails every "
             "classifier call closed",
         )
     # A provider lookup is necessary but not sufficient: a resolvable model can

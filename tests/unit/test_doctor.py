@@ -948,6 +948,37 @@ def test_api_model_probe_sends_mapped_effort_and_passes(monkeypatch, tmp_path):
     assert captured["reasoning_effort"] == "low"  # the mapped effort was sent live
 
 
+def test_api_model_probe_leaves_room_for_reasoning_tokens(monkeypatch):
+    # The probe's cap counts reasoning tokens. At 16 a reasoning model exhausted
+    # it on "ping" and the provider's error was reported as a rejected model.
+    from types import SimpleNamespace
+
+    from gauntlet.adapters.api import ApiAdapter
+    from gauntlet.engine.config import AgentProfile
+    from gauntlet.engine.doctor import (
+        API_PROBE_MAX_TOKENS, OK, _real_profile_model_probe,
+    )
+
+    monkeypatch.setattr("gauntlet.adapters.api.model_provider_error", lambda _m: None)
+    captured: dict = {}
+
+    def fake_complete(self, messages, **_kw):
+        captured["max_tokens"] = self.max_tokens
+        captured["timeout_s"] = self.timeout_s
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="pong"))],
+            usage=None,
+        )
+
+    monkeypatch.setattr(ApiAdapter, "_complete", fake_complete)
+    result = _real_profile_model_probe(
+        "triage", AgentProfile(adapter="api", model="gpt-6-luna")
+    )
+    assert result.status == OK
+    assert captured["max_tokens"] == API_PROBE_MAX_TOKENS >= 128
+    assert captured["timeout_s"] == 30.0  # still bounded
+
+
 def test_api_model_probe_fails_when_effort_rejected(monkeypatch, tmp_path):
     # A resolvable model whose provider REJECTS the configured reasoning_effort at
     # call time is a FAIL row (not a silent OK on the offline lookup).
@@ -965,6 +996,55 @@ def test_api_model_probe_fails_when_effort_rejected(monkeypatch, tmp_path):
     result = _real_profile_model_probe("triage", profile)
     assert result.status == FAIL
     assert "rejected by the provider" in result.detail
+
+
+class AuthenticationError(Exception):
+    """Stands in for litellm.AuthenticationError (matched by class name)."""
+
+
+_KEY_REJECTED = "Incorrect API key provided: sk-abc***xyz. Find your key at …"
+
+
+def test_api_model_probe_reports_a_rejected_key_as_a_key_problem(monkeypatch):
+    # A rejected credential says nothing about the model or its effort. It was
+    # reported as "model rejected by the provider" with a remedy to change the
+    # effort, and the provider text it echoed quotes a fragment of the key.
+    from gauntlet.adapters.api import ApiAdapter
+    from gauntlet.engine.config import AgentProfile
+    from gauntlet.engine.doctor import FAIL, _real_profile_model_probe
+
+    monkeypatch.setattr("gauntlet.adapters.api.model_provider_error", lambda _m: None)
+
+    def boom(self, messages, **_kw):
+        raise AuthenticationError(_KEY_REJECTED)
+
+    monkeypatch.setattr(ApiAdapter, "_complete", boom)
+    profile = AgentProfile(adapter="api", model="gpt-5.4-mini", effort="low")
+    result = _real_profile_model_probe("triage", profile)
+    assert result.status == FAIL
+    assert "rejected the API key (OPENAI_API_KEY)" in result.detail
+    assert "rejected by the provider" not in result.detail
+    assert "sk-abc" not in result.detail
+    assert "OPENAI_API_KEY" in result.remedy and "effort" not in result.remedy
+
+
+def test_judge_probe_reports_a_rejected_key_as_a_key_problem(monkeypatch):
+    from gauntlet.adapters.api import ApiAdapter
+    from gauntlet.engine.config import AgentProfile
+    from gauntlet.engine.doctor import FAIL, _real_profile_model_probe
+
+    monkeypatch.setattr("gauntlet.adapters.api.model_provider_error", lambda _m: None)
+
+    def boom(self, messages, **_kw):
+        raise AuthenticationError(_KEY_REJECTED)
+
+    monkeypatch.setattr(ApiAdapter, "_complete", boom)
+    profile = AgentProfile(adapter="api", model="gpt-5.4-mini", effort="low")
+    result = _real_profile_model_probe("judge_llm", profile)
+    assert result.status == FAIL
+    assert "rejected the API key (OPENAI_API_KEY)" in result.detail
+    assert "sk-abc" not in result.detail
+    assert "judge_llm.effort" not in (result.remedy or "")
 
 
 def test_real_judge_probe_uses_classifier_schema_timeout_and_profile_effort(monkeypatch):

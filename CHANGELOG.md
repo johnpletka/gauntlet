@@ -6,6 +6,80 @@ All notable changes to Gauntlet are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-11
+
+Gauntlet 1.6.0 replaces the default models, which had stopped working: OpenAI
+retired the gpt-5 family on 2026-12-11 and codex rejects `gpt-5.5` for a
+ChatGPT-account login. It also extends the `effort` enum, makes the `api`
+adapter work with gpt-6 models, fixes two misleading `gauntlet doctor`
+results, and makes the pipeline prompts self-contained in an adopter's
+repository. An existing repository keeps its old `agents:` block and must be
+edited by hand.
+
+### Default models replaced: the shipped defaults had stopped working
+
+- **The default reviewer, triage, escalation, judge and mechanic models are
+  replaced.** `gpt-5.5` is rejected by codex with a ChatGPT-account login, so
+  every review step failed at its first call; `gpt-5-mini` and `gpt-5` were
+  retired by OpenAI on 2026-12-11. New defaults: reviewer `gpt-6.2-sol`
+  (`effort: high`), triage / mechanic / `judge_llm` `gpt-6-luna`, escalation
+  `gpt-6.2-sol` (`effort: high`). The choices are measured, and the numbers are
+  in `.gauntlet/pins.yaml` (`api_models`). Re-running `gauntlet init` leaves an
+  existing `.gauntlet/config.yaml` untouched: **edit the `agents:` block of an
+  existing repository by hand**, then run `gauntlet doctor`.
+- **The judge classifier's default effort is `low`, not `minimal`.** `minimal`
+  exists only on the retired gpt-5 family; every later OpenAI model rejects it,
+  which failed the classifier closed on every tool call. A `judge_llm` profile
+  that sets `effort: minimal` must change it.
+- **`builder` and `verifier` now set `effort` explicitly** (`high` and
+  `medium`). They keep the `opus` alias, which follows the current Opus
+  release; that release runs at `medium` when no effort is given, one level
+  below what the builder ran at before the alias moved.
+- **The `api` adapter works with gpt-6 models.** The pinned LiteLLM does not
+  route that family through its reasoning-model path, so `max_tokens` and
+  `reasoning_effort` broke every bounded call (the judge classifier and
+  doctor's probes). The adapter now sends the parameters OpenAI accepts for
+  exactly that case and is inert once LiteLLM learns the family.
+
+### Effort enum extended
+
+- **`effort` accepts `none`, `xhigh` and `max`** in addition to `minimal`,
+  `low`, `medium` and `high`. `claude-code` passes `low` through `max` and maps
+  `none` and `minimal` to `low` with a load-time warning; `codex` and `api`
+  pass every value through, and the model decides which it accepts — `gauntlet
+  doctor` probes each profile's model with its configured effort. This is a
+  superset of the enum FR-6.1 of the harness-efficiency PRD ratified; that PRD
+  is unchanged and the extension still needs ratifying there.
+
+### Doctor
+
+- **A rejected API key is reported as a key problem.** It was reported as
+  "model rejected by the provider" with a remedy to change the effort tier,
+  and the message echoed a fragment of the key. Doctor now names the
+  environment variable, says the model and effort were not evaluated, and does
+  not echo the provider's text.
+- **The api-profile probe no longer fails a working reasoning model.** The
+  probe capped output at 16 tokens, and `gpt-6-luna` at its default effort
+  spends 16 to 29 tokens answering it, so about one probe in three failed on
+  the cap. The cap is now 256.
+
+### Prompts
+
+- **The pipeline prompts no longer cite Gauntlet's own files.** They referred
+  to sections of Gauntlet's `CLAUDE.md` that an adopter's repository does not
+  have and that a codex reviewer never reads, and the engine's fallback review
+  prompt named `PRD-gauntlet.md` and `runs/gauntlet/plan.md` as the review
+  references for every repository. The guiding principles are now named
+  inline. Wording only; see `prompts/CHANGELOG.md`.
+
+### Pins
+
+- **`claude` re-pinned to 2.1.336 and `codex` to 0.174.0.** The full
+  integration tier, including the three live-pipeline tests, passes on both
+  with the new default profiles (70 passed, 6 skipped). The `opus` alias now
+  resolves to `claude-opus-5-5`. Not re-tested: whether `codex exec` fires
+  PreToolUse hooks on 0.174.0 (no contract test covers it).
+
 ## [1.5.0] - 2026-11-25
 
 Gauntlet 1.5.0 makes escalation parks actionable with a pre-digested brief
