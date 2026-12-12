@@ -6,6 +6,16 @@ All notable changes to Gauntlet are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-11
+
+Gauntlet 1.6.0 replaces the default models, which had stopped working: OpenAI
+retired the gpt-5 family on 2026-12-11 and codex rejects `gpt-5.5` for a
+ChatGPT-account login. It also extends the `effort` enum, makes the `api`
+adapter work with gpt-6 models, fixes two misleading `gauntlet doctor`
+results, and makes the pipeline prompts self-contained in an adopter's
+repository. An existing repository keeps its old `agents:` block and must be
+edited by hand.
+
 ### Default models replaced: the shipped defaults had stopped working
 
 - **The default reviewer, triage, escalation, judge and mechanic models are
@@ -48,6 +58,10 @@ All notable changes to Gauntlet are recorded here. The format follows
   and the message echoed a fragment of the key. Doctor now names the
   environment variable, says the model and effort were not evaluated, and does
   not echo the provider's text.
+- **The api-profile probe no longer fails a working reasoning model.** The
+  probe capped output at 16 tokens, and `gpt-6-luna` at its default effort
+  spends 16 to 29 tokens answering it, so about one probe in three failed on
+  the cap. The cap is now 256.
 
 ### Prompts
 
