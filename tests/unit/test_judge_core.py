@@ -226,9 +226,10 @@ def test_classifier_adapter_bounded_under_hook_timeout():
     assert adapter.timeout_s == JUDGE_LLM_TIMEOUT_S
     # gpt-5-family models reject any non-default temperature; passing temp=0
     # made every classifier call fail closed (notes #26). Latency is bounded
-    # via minimal reasoning effort instead.
+    # via the lowest reasoning effort every current model accepts instead
+    # (`minimal` exists only on the retired gpt-5 family).
     assert adapter.temperature is None
-    assert adapter.reasoning_effort == "minimal"
+    assert adapter.reasoning_effort == "low"
     assert adapter.max_tokens is not None
     # single attempt only, so worst case (1 x timeout) stays under the hook
     # timeout — no retry can push total latency past it (F-007 round 2)

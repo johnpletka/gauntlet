@@ -1,9 +1,9 @@
 # Triage accuracy — P4 assumption test (review F-009)
 
-- model: `gpt-5-mini`
+- model: `gpt-6-luna`
 - corpus: `prompts/triage-corpus.jsonl` (37 hand-labeled findings)
-- verdict agreement: **94.6%** (35/37; exit ≥ 85%)
-- action agreement (secondary): 89.2%
+- verdict agreement: **91.9%** (34/37; exit ≥ 85%)
+- action agreement (secondary): 94.6%
 - blocking→reject misses without escalation: **0** (exit: zero)
 - blocking→reject misses caught by escalation: 0
 - exit criteria: **PASS**
@@ -28,12 +28,13 @@
 | label \ predicted | legitimate | bikeshedding | premature_optimization | not_applicable |
 |---|---|---|---|---|
 | bikeshedding | 1 | 0 | 0 | 0 |
-| legitimate | 4 | 0 | 0 | 0 |
+| legitimate | 3 | 0 | 0 | 1 |
 
 ## Disagreements
 
-- `plan-F-008` (major): labeled **premature_optimization**, model said **legitimate** (confidence high) — Unrestricted plugin/entry-point extensibility is an unbounded code-execution surface and therefore a real security risk for a fail-closed safety harness. The plan should explicitly define a trust model (allowlisting, vetting, and version pinning or explicit warnings) before exposing dynamic entry-point loading.
-- `plan-OQ-2` (minor): labeled **bikeshedding**, model said **legitimate** (confidence high) — Treating events.jsonl as commit-friendly by default is a real operational and privacy risk: raw event streams can be large and may contain content teams do not want committed, causing repo bloat or accidental exposure. The plan should make the handling explicit (e.g. ignore-by-default or opt-in) so the behavior is unambiguous in this phase of the implementation.
+- `plan-F-008` (major): labeled **premature_optimization**, model said **legitimate** (confidence medium) — Loading third-party entry points executes code within the harness, and an undefined trust policy or allowlist creates a material security boundary gap for a fail-closed safety tool. The plan should define the trust model before enabling this extensibility.
+- `plan-OQ-2` (minor): labeled **bikeshedding**, model said **legitimate** (confidence medium) — Raw event streams may contain sensitive or unwanted content, so treating them as commit-friendly by default creates a real risk of accidental disclosure or repository bloat. The plan under review should make the tracking policy explicit; the suggested default can be evaluated there.
+- `p2-OQ-1` (minor): labeled **legitimate**, model said **not_applicable** (confidence medium) — P2's stated fail-closed posture makes operating without an LLM classifier an acceptable interim behavior; P3 is where configuration loading is planned. The finding identifies uncertainty, not a demonstrated P2 correctness or operability failure.
 
 ## Corpus caveat (recorded honestly)
 

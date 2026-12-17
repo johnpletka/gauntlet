@@ -1,7 +1,7 @@
 # Draft a phase commit message
 
 Draft a git commit message for the change shown below (status + diff,
-including untracked files). Enforced format (CLAUDE.md §7, FR-9.2):
+including untracked files). Enforced format (FR-9.2):
 
 - Line 1: `PN: <imperative summary>` — the required phase prefix is given
   below; keep it under 72 characters total (the git convention; the engine

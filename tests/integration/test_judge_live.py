@@ -299,7 +299,7 @@ def test_llm_classifier_rung_live():
         pytest.skip("no API key for the judge LLM classifier")
     from gauntlet.judge.runner import build_core
 
-    model = os.environ.get("GAUNTLET_TEST_API_MODEL", "gpt-5-mini")
+    model = os.environ.get("GAUNTLET_TEST_API_MODEL", "gpt-6-luna")
     core = build_core(policy_path=REPO_ROOT / "policy.yaml", judge_model=model)
     # an unusual but clearly-benign command no fast-path rule covers
     decision = core.decide(

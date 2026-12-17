@@ -2101,7 +2101,7 @@ def judge_serve(
     ),
     judge_effort: str = typer.Option(
         None, help="Canonical reasoning effort for the classifier rung; defaults "
-        "to minimal for backward compatibility."
+        "to low, the lowest tier every current model accepts."
     ),
     host: str = typer.Option("127.0.0.1", help="Bind host (loopback only)."),
     port: int = typer.Option(8787, help="Bind port."),

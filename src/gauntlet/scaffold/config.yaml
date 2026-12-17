@@ -104,9 +104,15 @@ reviewer_mutation: commit
 agents:
   builder:
     adapter: claude-code
-    # Short alias form — the only spelling claude 2.1.172 resolves; the long
-    # `claude-opus-latest` is rejected with an in-band 404 (.gauntlet/pins.yaml).
-    model: opus                        # passed via --model
+    # A claude model alias, passed via --model. `opus` follows the current Opus
+    # release, so this default does not go stale. `fable` selects the most
+    # capable model for the hardest phases, at about twice the token price and
+    # with longer turns (raise the implement step's `timeout_s` with it).
+    model: opus
+    # Set explicitly: with no effort given, `claude` now runs Opus at `medium`,
+    # one level below what this profile ran at before the alias moved. `xhigh`
+    # and `max` are available for the hardest phases, at more tokens and time.
+    effort: high
     permission_mode: acceptEdits
     allowed_tools: [Bash, Read, Write, Edit, Grep, Glob]
     # claude loads the repo's PreToolUse hook only under project setting
@@ -114,7 +120,9 @@ agents:
     base_flags: ["--setting-sources", "project"]
   reviewer:
     adapter: codex
-    model: gpt-5.5
+    model: gpt-6.2-sol
+    # Set explicitly: with no effort given, codex runs this model at `low`.
+    effort: high
     sandbox: read-only        # pure review steps are read-only (FR-9.6)
   # Optional distinct-provider review panel member. To use Gemini for the
   # spec-coverage lens, uncomment this profile and change that panel member in
@@ -134,6 +142,9 @@ agents:
   verifier:
     adapter: claude-code
     model: opus
+    # The CLI's own default for Opus, pinned so a release cannot move it. The
+    # verifier runs tests under a step timeout; higher effort means longer turns.
+    effort: medium
     permission_mode: acceptEdits
     allowed_tools: [Bash, Read, Grep, Glob, Edit, Write]
     base_flags: ["--setting-sources", "project"]
@@ -143,28 +154,34 @@ agents:
     step_timeout_s: 1800
   # Cheap-tier models for classification (FR-3.1): a small model for triage and
   # the judge LLM rung, a stronger model for severity-aware triage escalation.
-  # Pinned to ApiAdapter models verified live via LiteLLM (.gauntlet/pins.yaml):
-  # `claude-haiku-latest` did not resolve, so the cheap tier is OpenAI here.
+  # They run through the `api` adapter on OPENAI_API_KEY, so the claude CLI
+  # login is the only Anthropic credential a run needs. These are versioned
+  # model ids, not aliases: OpenAI retires them on a schedule, and `gauntlet
+  # doctor` probes each one live. Measurements behind the choice are in
+  # .gauntlet/pins.yaml (`api_models`).
   triage:
     adapter: api
-    model: gpt-5-mini
+    model: gpt-6-luna
   escalation:
     adapter: api
-    model: gpt-5
+    model: gpt-6.2-sol
+    # Contested and blocking findings are adjudicated here; it runs rarely.
+    effort: high
   judge_llm:
     adapter: api
-    model: gpt-5-mini
+    model: gpt-6-luna
     # The classifier uses this profile value (validated against the canonical
-    # effort enum). Models that reject `minimal` can select `low` here; doctor
-    # exercises the exact classifier path before a run.
-    effort: minimal
+    # effort enum), and it must answer inside the hook timeout. `low` is the
+    # lowest tier every current OpenAI model accepts; doctor exercises the
+    # exact classifier path before a run.
+    effort: low
   # Cheap profile for MECHANICAL emissions (FR-6.3): commit-message drafting and
   # resume-disposition emission run here, not on the builder, so the builder's
   # constrained provider window is spent on building. Effort *value* is Q2 (out
   # of P7 scope); this is the profile *assignment* only.
   mechanic:
     adapter: api
-    model: gpt-5-mini
+    model: gpt-6-luna
 
 # Per-agent commit identities (FR-9.7) so git log distinguishes who authored what.
 identities:

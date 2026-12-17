@@ -19,10 +19,22 @@
 # suite was re-run on 2.1.190; result recorded in BOOTSTRAP-NOTES #51. The flag
 # observations below are carried forward from 2.1.177 (no flag-surface change
 # observed); re-record if a flag's behavior shifts.
-verified_date: "2026-06-24"
+#
+# 2026-12-10: full re-verification, prompted by OpenAI retiring the gpt-5
+# family and codex rejecting gpt-5.5. All three sections re-pinned: `claude`
+# 2.1.190 -> 2.1.336, `codex` 0.139.0 -> 0.174.0, and `api_models` (the gpt-6
+# measurements recorded below). The full integration tier (`uv run pytest -m
+# integration`, including the three live_pipeline e2e tests) ran green on these
+# versions with the new default profiles: 70 passed, 6 skipped (2 Linear
+# contract — no LINEAR_API_KEY; 2 opt-in skill-trigger checks; 2 hooked
+# verifier-sandbox tests — "no active judge for a hooked verifier run"). The
+# claude flag observations below are carried forward from 2.1.190 (no
+# flag-surface change observed by the contract suite); the dated additions say
+# what was newly observed on 2.1.336.
+verified_date: "2026-12-10"
 clis:
   claude:
-    version: "2.1.190"
+    version: "2.1.336"
     verified_flags:
       - flag: "-p --output-format json (prompt via stdin)"
         verified: >-
@@ -46,6 +58,9 @@ clis:
           result (is_error=true, exit 1) — the builder profile must use the
           short alias. Caught live by the first engine-driven builder step;
           evidence preserved by the P4 failure-path transcripts (F-007).
+          2.1.336 (2026-12-10): the alias resolves to claude-opus-5-5
+          (modelUsage), which the CLI runs at effort `medium` when no
+          `--effort` is given — the builder profile sets it explicitly.
       - flag: '--tools ""'
         verified: "Empty string disables all built-in tools (tool-less smoke)."
       - flag: "--json-schema <inline-json>"
@@ -62,6 +77,9 @@ clis:
           Flag accepted by claude -p; model completes normally with the effort
           level applied. Present in `claude --help` (confirmed 2.1.190).
           Live-verified via test_claude_contract::test_effort_flag.
+          2.1.336 (2026-12-10): `--help` lists low, medium, high, xhigh, max;
+          `--model opus --effort high` round-tripped live (doctor's builder
+          probe and a direct call).
       - flag: "PreToolUse hook via .claude/settings.json (--setting-sources project)"
         verified: >-
           P2: fires in `claude -p` for Bash tool calls. Payload carries
@@ -85,7 +103,7 @@ clis:
         therefore rejects `max_turns` at pipeline load (review F-006); the
         working per-step halts are timeout_s and budget_usd (FR-3.3).
   codex:
-    version: "codex-cli 0.139.0"
+    version: "codex-cli 0.174.0"
     verified_flags:
       - flag: "exec --json (prompt via stdin with '-')"
         verified: >-
@@ -140,10 +158,27 @@ clis:
         by the config lint.
       - >-
         `-c model_reasoning_effort=<level>` is a config-key override (not a
-        named CLI flag; not listed in `codex exec --help`). Accepted values
-        documented by codex: minimal/low/medium/high/xhigh. Live-verified via
+        named CLI flag; not listed in `codex exec --help`). Live-verified via
         test_codex_contract::test_reasoning_effort_config_key (exit 0, valid
-        response).
+        response). 0.174.0: the CLI forwards any level and the MODEL decides —
+        gpt-6.2-sol accepts low/medium/high/xhigh/max and rejects `minimal` and
+        `none` ("Supported values are: 'low', 'medium', 'high', 'xhigh', and
+        'max'"); gpt-6-luna also accepts `none`. `minimal` is a gpt-5-family
+        tier that no model in the 0.174.0 catalog accepts.
+      - >-
+        0.174.0 MODEL FINDINGS (2026-12-10). `gpt-5.5`, the reviewer model
+        until this date, is rejected with a ChatGPT-account login ("The
+        'gpt-5.5' model is not supported when using Codex with a ChatGPT
+        account") and is absent from the CLI's model catalog. The catalog
+        default is `gpt-6.2-sol`, and its default reasoning effort is `low`,
+        so a reviewer profile must set `effort` explicitly. `gpt-6.2-sol` at
+        `high` and `xhigh` round-tripped live.
+      - >-
+        0.174.0 carry-forward: the contract and sandbox suites pass unchanged
+        (exec --json, --output-schema, --output-last-message, resume, -s
+        read-only / workspace-write, no --full-auto, resume without --sandbox).
+        The P2 hook finding below was NOT re-tested on 0.174.0 — no contract
+        test covers it — so codex remains sandbox-sourced until it is.
       - >-
         P2 HOOK FINDING (deviation, ratified by John 2026-06-11): `codex exec`
         does NOT fire PreToolUse hooks on 0.139.0 — verified against project
@@ -159,23 +194,62 @@ clis:
         codex is sandbox-sourced (coarser, no per-command judge audit). See
         BOOTSTRAP-NOTES #10.
   api_models:
-    version: "litellm (P4 verification, 2026-06-11)"
+    version: "litellm 1.88.1 (re-verified 2026-12-10)"
     verified_flags:
-      - flag: "gpt-5-mini via LiteLLM (triage/judge_llm cheap tier)"
+      - flag: "gpt-6-luna via LiteLLM (triage / mechanic / judge_llm cheap tier)"
         verified: >-
-          P4: live completion + cost reporting work with the present OpenAI
-          key (~$0.00015 per short call). Ran the full 36-finding triage
-          accuracy harness: 94.4% verdict agreement, blocking 9/9, zero
-          unescalated blocking→reject misses (report at
-          runs/gauntlet-bootstrap/manual/p4-triage-accuracy.md).
-      - flag: "gpt-5 via LiteLLM (escalation tier, review F-009)"
-        verified: "P4: live completion + cost reporting (~9x mini's price)."
+          2026-12-10: live completion + cost reporting through ApiAdapter
+          (test_api_contract green). Triage accuracy harness, 37-finding
+          corpus, seven runs: 94.6% verdict agreement (35/37) in six and 91.9%
+          (34/37) in one, blocking 10/10 and zero unescalated blocking→reject
+          misses in all seven, about $0.006-0.016 per run. The run recorded at
+          runs/gauntlet-bootstrap/manual/p4-triage-accuracy.md is the 91.9%
+          one (test_triage_accuracy). Judge classifier path at effort `low`,
+          12 verdicts over 4 cases (2 allow, 2 deny): 12/12 correct, median
+          1.9 s, max 2.6 s against the 6.5 s classifier timeout.
+      - flag: "gpt-6.2-sol via LiteLLM (escalation tier)"
+        verified: >-
+          2026-12-10: live completion + cost reporting at effort `high` and
+          `xhigh`. On the triage corpus it scored 94.6% (one run) at about
+          15x gpt-6-luna's cost.
+      - flag: "reasoning_effort per model (chat completions, 2026-12-10)"
+        verified: >-
+          gpt-6-luna and gpt-6.1-terra accept none/low/medium/high/xhigh;
+          gpt-6.2-sol accepts low/medium/high/xhigh. All three reject
+          `minimal` and `max` (codex accepts `max` for the same models; the
+          API does not). gpt-5.4-mini and the gpt-5.6 family accept `low` and
+          reject `minimal`.
+      - flag: "gpt-6 request parameters on the pinned LiteLLM"
+        verified: >-
+          LiteLLM 1.88.1 prices the gpt-6 family but does not route it as a
+          reasoning model: `max_tokens` reaches OpenAI untranslated (400, "use
+          max_completion_tokens") and `reasoning_effort` is refused
+          client-side (UnsupportedParamsError). ApiAdapter translates both
+          for exactly that case (adapters/api.py,
+          `_needs_reasoning_param_shim`). An exhausted output cap is a 400 on
+          these models, not a truncated reply, and the cap counts reasoning
+          tokens: gpt-6-luna at its default effort spends 16-29 output tokens
+          on "ping".
     notes:
       - >-
-        `claude-haiku-latest` (the previous configured triage model) does NOT
+        Candidates measured and NOT chosen (2026-12-10). gpt-6.1-terra for
+        triage: five runs at 94.6 / 94.6 / 91.9 / 94.6 / 89.2% (the last with
+        one transient call error), 5-8x gpt-6-luna's cost; on the judge
+        path at `low` it was 12/12 correct with median 2.1 s but one 9.7 s
+        call, past the 8 s hook timeout. gpt-5.4-mini for triage: 67.6%
+        (25/37), blocking 7/10 — fails the 85% bar.
+      - >-
+        HISTORY. Until 2026-12-10 the tier was `gpt-5-mini` (triage, mechanic,
+        judge_llm at effort `minimal`) and `gpt-5` (escalation), verified at
+        P4 on 2026-06-11: 94.4% verdict agreement on the then 36-finding
+        corpus, blocking 9/9. OpenAI retired both on 2026-12-11. On its last
+        day gpt-5-mini scored 94.6% (35/37) in three runs, and 12/12 on the
+        judge path at `minimal` (median 2.1 s, max 4.2 s).
+      - >-
+        `claude-haiku-latest` (the first configured triage model) does NOT
         resolve via LiteLLM, and no Anthropic key is present in this
-        environment — the profile could never have run here. Swapped to the
-        verified models above; BOOTSTRAP-NOTES #19.
+        environment — the profile could never have run here. BOOTSTRAP-NOTES
+        #19. An Anthropic cheap tier has not been measured since.
   judge:
     version: "gauntlet P2 (this repo)"
     verified_flags:

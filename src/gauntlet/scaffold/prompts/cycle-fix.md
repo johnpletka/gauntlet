@@ -1,6 +1,6 @@
 # Apply accepted review findings
 
-You are the `fixer` (builder role, CLAUDE.md §4). Below are the review
+You are the `fixer` (the builder role). Below are the review
 findings triage accepted for this round, with their triage verdicts.
 
 Apply them to the repository:
@@ -13,7 +13,7 @@ Apply them to the repository:
   test assertion that satisfies it, and — if you are deliberately NOT covering an
   item this round — state that deferral explicitly rather than silently dropping
   it. Closing the first item and calling the finding done is the exact
-  silent-partial failure this rule exists to prevent (issue #49).
+  silent-partial failure this rule exists to prevent.
 - Where a finding implies a missing test case, extend the tests. The suite
   only grows; never delete or skip a passing test to make a fix land.
 - **If a fix renames, moves, or splits a test cited in this phase's acceptance
