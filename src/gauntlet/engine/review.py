@@ -957,7 +957,7 @@ class ReviewLifecycle:
         Precedence: an explicit `--code-only` / `--issue` / `--intent` / `-m`
         wins (the PR body is never the problem statement). Otherwise the intent is
         auto-derived from the PR's linked ticket: the first ref `extract_refs`
-        finds in textual order supplies it (`provenance: tracker`); any further
+        finds in textual order across the PR title then body supplies it (`provenance: tracker`); any further
         refs are recorded as ignored secondary refs. No linked ref (and no
         explicit intent / `--code-only`) fails closed — the run does NOT fall back
         to the PR body (FR-4.3). Returns
@@ -994,10 +994,16 @@ class ReviewLifecycle:
                 "--code-only for a diff-only review (FR-4.3). The PR body is not "
                 "used as the problem statement."
             )
-        refs = tracker.extract_refs(md.body or "")
+        # Scan the title, then the body, as one text: `extract_refs` returns refs
+        # in textual order de-duplicated by key, so a title ref ("PEA-123: …")
+        # is chosen first and the same key repeated in the body ("Fixes PEA-123")
+        # is not reported as an ignored secondary ref. Teams commonly carry the
+        # ticket key only in the title. The title is a ref *source* only — like
+        # the body it is never the problem statement (FR-4.3).
+        refs = tracker.extract_refs(f"{md.title or ''}\n{md.body or ''}")
         if not refs:
             raise ReviewFailClosed(
-                f"PR #{md.number} body links no {self.config.issue_tracker.provider} "
+                f"PR #{md.number} title/body links no {self.config.issue_tracker.provider} "
                 "ticket, so there is no problem statement to review against; pass "
                 "--issue/--intent/-m, or --code-only (FR-4.3). The PR body is not "
                 "used as the intent."
